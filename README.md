@@ -79,69 +79,12 @@ git push -u origin main
 1. In your deployed app, click **⋮ menu → Settings → Secrets**
 2. Paste this (with your real values):
 
-```toml
-AQICN_TOKEN    = "your_real_aqicn_token"
-TELEGRAM_TOKEN = "your_real_bot_token"
-TELEGRAM_CHAT  = "your_real_chat_id"
-```
-
 3. Click **Save** — app restarts automatically
 
 Your app is now live at `https://your-app-name.streamlit.app` 🎉
 
 ---
 
-## 📲 Telegram Alert Setup
-
-### Step 1 — Create your bot
-
-1. Open Telegram and search for **@BotFather**
-2. Send `/newbot`
-3. Choose a name: e.g. `Kathmandu AQI Alerts`
-4. Choose a username: e.g. `ktm_aqi_bot` (must end in `bot`)
-5. BotFather gives you a token like:
-   ```
-   6123456789:AAHdqTcvCHhvGVKMkYPGPM4gWb5aZBcd123
-   ```
-   Copy it — this is your `TELEGRAM_TOKEN`
-
-### Step 2 — Get your Chat ID
-
-1. Search for your new bot on Telegram and send it any message (e.g. "hello")
-2. Open this URL in your browser (replace with your token):
-   ```
-   https://api.telegram.org/bot6123456789:AAHd.../getUpdates
-   ```
-3. Look for `"chat":{"id":` — the number after it is your `TELEGRAM_CHAT`
-   ```json
-   "chat": { "id": 987654321, ... }
-   ```
-   Copy `987654321` — this is your `TELEGRAM_CHAT`
-
-### Step 3 — Test it
-
-Add both values to `.streamlit/secrets.toml`, restart the app, and click
-**"📨 Send Test Alert"** in the sidebar. You should receive a message instantly.
-
-### What the alert looks like
-
-```
-🔴 AQI Alert — Kathmandu
-━━━━━━━━━━━━━━━━━━━━
-📍 Station: Ratna Park
-💨 AQI: 168 (Unhealthy)
-🔔 Your threshold: 150
-
-Health advice:
-• Avoid prolonged outdoor exercise
-• Wear N95 or KN95 mask outside
-• Keep windows closed; use air purifier
-• Sensitive groups stay indoors
-
-Stay safe — Nepal AQI Predictor
-```
-
----
 
 ## Tech Stack
 
