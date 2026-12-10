@@ -3,7 +3,7 @@
 
 Real-time air quality monitoring, Prophet-powered forecasting, and Telegram alerts for Kathmandu, Nepal.
 
-**Live demo:** https://kathmandu-aqi.streamlit.app/
+[**Live demo:** ](https://ocr-doc-reconstructor.streamlit.app/)
 
 ---
 
