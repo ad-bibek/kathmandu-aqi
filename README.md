@@ -3,7 +3,7 @@
 
 Real-time air quality monitoring, Prophet-powered forecasting, and Telegram alerts for Kathmandu, Nepal.
 
-**Live demo:** `https://your-app-name.streamlit.app` ← update after deployment
+**Live demo:** https://kathmandu-aqi.streamlit.app/
 
 ---
 
@@ -13,8 +13,8 @@ Real-time air quality monitoring, Prophet-powered forecasting, and Telegram aler
 - 🗺️ **Station Map** — All 4 Kathmandu monitoring stations on an interactive map
 - ⏰ **Hourly Heatmap** — Rush hour pollution patterns by day and hour
 - 🌤️ **Weather Integration** — 7-day forecast from Open-Meteo with rain/AQI correlation
-- 🎯 **Accuracy Tracker** — Back-tested MAE, RMSE, and prediction error charts
-- 📲 **Telegram Alerts** — Instant notifications when AQI crosses your threshold
+
+
 
 ---
 
