@@ -1,0 +1,68 @@
+{
+  "location": {
+    "city": "Kathmandu",
+    "lat": 27.7172,
+    "lon": 85.324
+  },
+  "window": {
+    "start_date": "2025-12-10",
+    "end_date": "2026-12-09",
+    "aligned_days": 365
+  },
+  "note": "Open-Meteo weather features analyzed for correlation only; kept out of univariate Prophet model.",
+  "correlations_vs_daily_mean_us_aqi": [
+    {
+      "variable": "rain",
+      "label": "Precipitation (mm)",
+      "n_days": 365,
+      "pearson_r": -0.5842,
+      "pearson_p": 0.0,
+      "spearman_rho": -0.6676,
+      "spearman_p": 0.0
+    },
+    {
+      "variable": "rain_lag1",
+      "label": "Previous-Day Precipitation (mm)",
+      "n_days": 364,
+      "pearson_r": -0.5943,
+      "pearson_p": 0.0,
+      "spearman_rho": -0.6766,
+      "spearman_p": 0.0
+    },
+    {
+      "variable": "wind",
+      "label": "Max Wind Speed (km/h)",
+      "n_days": 365,
+      "pearson_r": 0.2934,
+      "pearson_p": 0.0,
+      "spearman_rho": 0.3528,
+      "spearman_p": 0.0
+    },
+    {
+      "variable": "temp_max",
+      "label": "Max Temperature (\u00b0C)",
+      "n_days": 365,
+      "pearson_r": -0.6041,
+      "pearson_p": 0.0,
+      "spearman_rho": -0.5996,
+      "spearman_p": 0.0
+    },
+    {
+      "variable": "temp_min",
+      "label": "Min Temperature (\u00b0C)",
+      "n_days": 365,
+      "pearson_r": -0.7131,
+      "pearson_p": 0.0,
+      "spearman_rho": -0.7293,
+      "spearman_p": 0.0
+    }
+  ],
+  "rainy_vs_dry_comparison": {
+    "threshold_mm": 5.0,
+    "rainy_days": 146,
+    "rainy_mean_aqi": 90.04,
+    "dry_days": 219,
+    "dry_mean_aqi": 134.06,
+    "pct_change_on_rainy_days": -32.84
+  }
+}

@@ -289,7 +289,7 @@ def fetch_all_stations(token=AQICN_TOKEN):
 
 @st.cache_data(ttl=3600)
 def fetch_weather():
-    """Open-Meteo free API — no key needed."""
+    """Open-Meteo free API — 7-day forecast (no key needed)."""
     try:
         url = (
             "https://api.open-meteo.com/v1/forecast"
@@ -317,6 +317,82 @@ def fetch_weather():
             "wind":     [12,10,15,18,20,11,9],
             "wcode":    [1,0,61,63,63,2,1],
         })
+
+@st.cache_data(ttl=3600)
+def fetch_weather_history(days=45):
+    """Open-Meteo historical daily weather for Kathmandu (used for correlation analysis only; kept out of univariate Prophet)."""
+    try:
+        url = (
+            "https://api.open-meteo.com/v1/forecast"
+            "?latitude=27.7172&longitude=85.3240"
+            "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,windspeed_10m_max"
+            f"&timezone=Asia%2FKathmandu&past_days={days}&forecast_days=1"
+        )
+        r = requests.get(url, timeout=8)
+        d = r.json()["daily"]
+        df = pd.DataFrame({
+            "date":     pd.to_datetime(d["time"]).normalize(),
+            "temp_max": d["temperature_2m_max"],
+            "temp_min": d["temperature_2m_min"],
+            "rain":     d["precipitation_sum"],
+            "wind":     d["windspeed_10m_max"],
+        })
+        return df.dropna().tail(days).reset_index(drop=True)
+    except Exception:
+        dates = pd.date_range(end=datetime.today().date(), periods=days, freq="D")
+        rng = np.random.default_rng(42)
+        rain = np.where(np.arange(days) % 11 == 0, rng.uniform(6, 18, days), rng.uniform(0, 1.5, days))
+        return pd.DataFrame({
+            "date":     dates,
+            "temp_max": np.round(24 + 4 * np.sin(np.linspace(0, np.pi, days)) + rng.normal(0, 1.5, days), 1),
+            "temp_min": np.round(12 + 3 * np.sin(np.linspace(0, np.pi, days)) + rng.normal(0, 1.2, days), 1),
+            "rain":     np.round(rain, 1),
+            "wind":     np.round(10 + 0.4 * rain + rng.normal(0, 2.5, days), 1),
+        })
+
+def compute_weather_correlation(aqi_df, weather_hist_df):
+    """Align daily AQI with Open-Meteo weather history and compute Pearson & Spearman correlations."""
+    a = aqi_df.copy()
+    a["date"] = pd.to_datetime(a["date"]).dt.normalize()
+    w = weather_hist_df.copy()
+    w["date"] = pd.to_datetime(w["date"]).dt.normalize()
+    merged = pd.merge(a[["date", "aqi"]], w[["date", "temp_max", "temp_min", "rain", "wind"]], on="date", how="inner").dropna()
+
+    features = [
+        ("rain",     "Precipitation (mm)"),
+        ("wind",     "Max Wind (km/h)"),
+        ("temp_max", "Max Temp (°C)"),
+        ("temp_min", "Min Temp (°C)"),
+    ]
+    rows = []
+    for col, label in features:
+        if len(merged) >= 3 and merged[col].std() > 0 and merged["aqi"].std() > 0:
+            pearson_r  = float(merged["aqi"].corr(merged[col], method="pearson"))
+            spearman_r = float(merged["aqi"].corr(merged[col], method="spearman"))
+        else:
+            pearson_r, spearman_r = 0.0, 0.0
+        rows.append({
+            "feature":    col,
+            "label":      label,
+            "pearson_r":  round(pearson_r, 3),
+            "spearman_r": round(spearman_r, 3),
+        })
+
+    corr_cols = ["aqi", "rain", "wind", "temp_max", "temp_min"]
+    corr_matrix = merged[corr_cols].corr(method="pearson").fillna(0.0) if len(merged) >= 3 else pd.DataFrame(0.0, index=corr_cols, columns=corr_cols)
+
+    rainy = merged[merged["rain"] > 5.0]["aqi"]
+    dry   = merged[merged["rain"] <= 5.0]["aqi"]
+    return {
+        "merged":      merged,
+        "summary":     pd.DataFrame(rows),
+        "matrix":      corr_matrix,
+        "n_days":      int(len(merged)),
+        "rainy_mean":  float(rainy.mean()) if len(rainy) > 0 else None,
+        "dry_mean":    float(dry.mean())   if len(dry) > 0   else None,
+        "rainy_count": int(len(rainy)),
+        "dry_count":   int(len(dry)),
+    }
 
 def wcode_to_icon(code):
     if code == 0:   return "☀️", "Clear"
@@ -457,8 +533,10 @@ live         = fetch_live_aqi(station_info["id"])
 all_stations = fetch_all_stations()
 hist_df      = fetch_historical(station_info["id"])
 forecast     = run_forecast(hist_df, periods=forecast_days)
-weather_df   = fetch_weather()
-accuracy     = compute_accuracy(hist_df, forecast)
+weather_df      = fetch_weather()
+weather_hist_df = fetch_weather_history(days=45)
+weather_corr    = compute_weather_correlation(hist_df, weather_hist_df)
+accuracy        = compute_accuracy(hist_df, forecast)
 meta         = aqi_meta(live["aqi"])
 
 # Auto-refresh
@@ -796,12 +874,107 @@ with tab4:
     )
     st.plotly_chart(fig_w, use_container_width=True, config={"displayModeBar": False})
 
-    # Weather–AQI correlation note
+    # Weather–AQI correlation analysis (Open-Meteo historical vs. daily AQI; kept out of univariate Prophet)
+    st.markdown("<hr class='section-divider'>", unsafe_allow_html=True)
+    st.markdown('<div class="eyebrow" style="margin-bottom:.5rem">Open-Meteo Weather–AQI Correlation Analysis</div>',
+                unsafe_allow_html=True)
+    st.caption(
+        f"Pearson (r) and Spearman (ρ) correlations across {weather_corr['n_days']} aligned days of daily AQI and "
+        "Open-Meteo weather observations. Weather variables are analyzed here for diagnostics and kept outside the univariate Prophet model."
+    )
+
+    corr_cards = st.columns(4)
+    for i, (_, crow) in enumerate(weather_corr["summary"].iterrows()):
+        r_val = crow["pearson_r"]
+        rho_val = crow["spearman_r"]
+        c_col = "#1D9E75" if r_val < -0.15 else ("#e24b4a" if r_val > 0.15 else "#BA7517")
+        with corr_cards[i]:
+            st.markdown(f"""
+            <div class='poll-card'>
+                <div class='poll-label'>{crow['label']}</div>
+                <div class='poll-val' style='color:{c_col}'>r = {r_val:+.2f}</div>
+                <div class='poll-unit'>Spearman ρ = {rho_val:+.2f}</div>
+            </div>""", unsafe_allow_html=True)
+
+    st.markdown("<br>", unsafe_allow_html=True)
+    col_hm, col_sc = st.columns([1, 1])
+
+    with col_hm:
+        st.markdown('<div class="eyebrow" style="margin-bottom:.4rem">Correlation Matrix (Pearson r)</div>',
+                    unsafe_allow_html=True)
+        axis_labels = ["AQI", "Rain", "Wind", "Temp Max", "Temp Min"]
+        z_mat = weather_corr["matrix"].values
+        fig_cm = go.Figure(go.Heatmap(
+            z=z_mat,
+            x=axis_labels,
+            y=axis_labels,
+            zmin=-1, zmax=1,
+            colorscale=[[0.0, "#1D9E75"], [0.5, "#f3f4f6"], [1.0, "#e24b4a"]],
+            text=[[f"{v:+.2f}" for v in row] for row in z_mat],
+            texttemplate="%{text}",
+            textfont=dict(size=11, family="JetBrains Mono"),
+            hovertemplate="%{y} vs %{x}: r = %{z:.3f}<extra></extra>",
+            showscale=False,
+        ))
+        fig_cm.update_layout(
+            font_family="Syne, sans-serif",
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            margin=dict(l=4, r=4, t=8, b=4),
+            height=280,
+            xaxis=dict(tickfont=dict(size=11, family="JetBrains Mono")),
+            yaxis=dict(tickfont=dict(size=11, family="JetBrains Mono"), autorange="reversed"),
+        )
+        st.plotly_chart(fig_cm, use_container_width=True, config={"displayModeBar": False})
+
+    with col_sc:
+        st.markdown('<div class="eyebrow" style="margin-bottom:.4rem">AQI vs. Weather Scatter</div>',
+                    unsafe_allow_html=True)
+        feat_map = {
+            "Precipitation (mm)": "rain",
+            "Max Wind (km/h)":    "wind",
+            "Max Temp (°C)":      "temp_max",
+            "Min Temp (°C)":      "temp_min",
+        }
+        chosen_label = st.selectbox("Weather variable", list(feat_map.keys()), label_visibility="collapsed")
+        chosen_col = feat_map[chosen_label]
+        mdf = weather_corr["merged"]
+
+        fig_sc = go.Figure()
+        fig_sc.add_trace(go.Scatter(
+            x=mdf[chosen_col], y=mdf["aqi"],
+            mode="markers",
+            marker=dict(size=8, color="#378ADD", opacity=0.8),
+            name="Daily obs",
+            hovertemplate=f"{chosen_label}: %{{x:.1f}}<br>AQI: %{{y:.0f}}<extra></extra>",
+        ))
+        if len(mdf) >= 2 and mdf[chosen_col].std() > 0:
+            slope, intercept = np.polyfit(mdf[chosen_col], mdf["aqi"], 1)
+            x_line = np.linspace(mdf[chosen_col].min(), mdf[chosen_col].max(), 30)
+            fig_sc.add_trace(go.Scatter(
+                x=x_line, y=slope * x_line + intercept,
+                mode="lines",
+                line=dict(color="#D85A30", width=2, dash="dash"),
+                name="OLS trend",
+            ))
+        fig_sc.update_layout(**PLOTLY_BASE, height=235, xaxis_title=chosen_label, yaxis_title="Daily AQI")
+        st.plotly_chart(fig_sc, use_container_width=True, config={"displayModeBar": False})
+
+    # Rainy vs. Dry day summary + 7-day forecast outlook
+    if weather_corr["rainy_mean"] is not None and weather_corr["dry_mean"] is not None:
+        diff = weather_corr["rainy_mean"] - weather_corr["dry_mean"]
+        pct = (diff / weather_corr["dry_mean"]) * 100 if weather_corr["dry_mean"] else 0.0
+        st.info(
+            f"📊 Historical rain effect (>5 mm): Rainy days ({weather_corr['rainy_count']}d) averaged "
+            f"**{weather_corr['rainy_mean']:.1f} AQI** vs. **{weather_corr['dry_mean']:.1f} AQI** on dry days "
+            f"({weather_corr['dry_count']}d) — a **{pct:+.1f}%** difference."
+        )
+
     rain_days = int((weather_df["rain"] > 5).sum())
     if rain_days > 0:
-        st.info(f"🌧️ {rain_days} rainy day(s) forecast this week. Expect AQI to improve by 30–50% on those days.")
+        st.info(f"🌧️ {rain_days} rainy day(s) forecast this week (>5 mm). Expect lower particulate buildup on those days.")
     else:
-        st.warning("☀️ No significant rain forecast. AQI likely to remain elevated — plan outdoor activities for early morning.")
+        st.warning("☀️ No significant rain forecast in the next 7 days. AQI is likely to remain elevated — plan outdoor activities for early morning.")
 
 # ══════════════════════════════════════════════════════════════════════════════
 # TAB 5 — Forecast Accuracy

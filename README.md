@@ -12,9 +12,21 @@ https://kathmandu-aqi.streamlit.app/
 - 📈 **AQI Forecast** — Facebook Prophet 7–14 day predictions with confidence intervals
 - 🗺️ **Station Map** — All 4 Kathmandu monitoring stations on an interactive map
 - ⏰ **Hourly Heatmap** — Rush hour pollution patterns by day and hour
-- 🌤️ **Weather Integration** — 7-day forecast from Open-Meteo with rain/AQI correlation
+- 🌤️ **Weather Integration & Correlation Analysis** — 7-day forecast + historical weather from Open-Meteo with live Pearson ($r$) & Spearman ($\rho$) AQI correlation matrix, OLS scatter plots, and rainy vs. dry day diagnostics (kept outside the univariate Prophet model)
 
+### Open-Meteo Weather–AQI Correlation Summary (365 Days, Kathmandu)
 
+Generated via `python weather_aqi_correlation.py` (saved to `correlation_results.json`; weather features are analyzed for diagnostics only and kept out of the univariate Prophet model):
+
+| Weather Variable | Pearson r | Spearman ρ | p-value |
+|---|---:|---:|---:|
+| Min Temperature (°C) | -0.7131 | -0.7293 | < 0.0001 |
+| Max Temperature (°C) | -0.6041 | -0.5996 | < 0.0001 |
+| Previous-Day Precipitation (mm) | -0.5943 | -0.6766 | < 0.0001 |
+| Precipitation (mm) | -0.5842 | -0.6676 | < 0.0001 |
+| Max Wind Speed (km/h) | +0.2934 | +0.3528 | < 0.0001 |
+
+- **Rain washout effect (>5 mm):** Rainy days (`n = 146`) averaged **90.04 US AQI** vs. **134.06 US AQI** on dry days (`n = 219`), a **-32.84%** reduction.
 
 ---
 
@@ -28,6 +40,9 @@ venv\Scripts\activate        # Windows
 # source venv/bin/activate   # Mac/Linux
 pip install -r requirements.txt
 streamlit run kathmandu_aqi_dashboard.py
+
+# Optional: run standalone 365-day Open-Meteo weather–AQI correlation analysis
+python weather_aqi_correlation.py
 ```
 
 ---
@@ -104,7 +119,8 @@ Your app is now live at `https://your-app-name.streamlit.app` 🎉
 
 ```
 kathmandu-aqi/
-├── kathmandu_aqi_dashboard.py   # Main app
+├── kathmandu_aqi_dashboard.py   # Main Streamlit dashboard (includes Tab 4 weather correlation)
+├── weather_aqi_correlation.py   # Standalone 365-day Open-Meteo weather–AQI correlation script
 ├── requirements.txt             # Dependencies
 ├── .gitignore                   # Keeps secrets safe
 ├── .streamlit/
